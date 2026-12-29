@@ -16,6 +16,8 @@ from pathlib import Path
 
 from . import project as pj
 from . import render as rn
+from . import check as ck
+from . import voice as vo
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 JOBS: dict[str, dict] = {}
@@ -99,7 +101,15 @@ class Handler(BaseHTTPRequestHandler):
                     s["still_urls"] = [f"/media/file?p={urllib.parse.quote(x)}" for x in (s.get("stills") or [])]
                 proj["summary"] = pj.summary(proj)
                 proj["root"] = str(self.root)
+                proj["checks"] = ck.precheck(proj, self.root)
+                proj["voices"] = {str(k): Path(v).name for k, v in vo.collect(proj, self.root).items()}
+                proj["audio_modes"] = list(vo.AUDIO_MODES)
                 return self._json(proj)
+            if p == "/api/check":
+                return self._json(ck.precheck(pj.load(self.root), self.root))
+            if p == "/api/voices":
+                got = vo.collect(pj.load(self.root), self.root)
+                return self._json({"voices": {str(k): Path(v).name for k, v in got.items()}})
             if p.startswith("/api/jobs/"):
                 jid = p.rsplit("/", 1)[-1]
                 j = JOBS.get(jid)
@@ -140,6 +150,23 @@ class Handler(BaseHTTPRequestHandler):
                 f = dest / safe
                 f.write_bytes(self._body())
                 return self._json({"ok": True, "path": str(f), "name": f.name})
+            if u.path.startswith("/api/audio"):
+                body = json.loads(self._body().decode("utf-8") or "{}")
+                mode = body.get("mode")
+                if mode not in vo.AUDIO_MODES:
+                    return self._json({"error": f"mode 只能是 {vo.AUDIO_MODES}"}, 400)
+                proj = pj.load(self.root)
+                proj.setdefault("spec", {}).setdefault("audio", {})["mode"] = mode
+                pj.save(self.root, proj)
+                return self._json({"ok": True, "mode": mode})
+            if u.path.startswith("/api/voice/"):
+                sid = int(u.path.rsplit("/", 1)[-1])
+                q = urllib.parse.parse_qs(u.query)
+                name = (q.get("name") or ["voice.wav"])[0]
+                ext = Path(name).suffix.lower() or ".wav"
+                dest = vo.voice_dir(self.root) / f"shot_{sid:03d}{ext}"
+                dest.write_bytes(self._body())
+                return self._json({"ok": True, "path": str(dest), "name": dest.name})
             if u.path.startswith("/api/shots/"):
                 sid = int(u.path.rsplit("/", 1)[-1])
                 patch = json.loads(self._body().decode("utf-8") or "{}")
@@ -164,8 +191,11 @@ class Handler(BaseHTTPRequestHandler):
                     try:
                         def prog(d):
                             job.update(d)
-                        res = rn.render(self.root, out, prog)
-                        job.update({"state": "done", "result": res, "done": job["total"], "message": "完成"})
+                        res = rn.render(self.root, out, prog, force=bool(payload.get("force")))
+                        if res.get("ok") is False:
+                            job.update({"state": "blocked", "result": res, "message": "自检没过，先改问题"})
+                        else:
+                            job.update({"state": "done", "result": res, "done": job["total"], "message": "完成"})
                     except Exception as e:
                         job.update({"state": "error", "message": str(e)[:500],
                                     "detail": traceback.format_exc()[-1200:]})
@@ -199,6 +229,22 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": str(e), "trace": traceback.format_exc()[-800:]}, 500)
 
     do_PATCH = do_PUT
+
+    def do_DELETE(self):
+        u = urllib.parse.urlparse(self.path)
+        try:
+            if u.path.startswith("/api/voice/"):
+                sid = int(u.path.rsplit("/", 1)[-1])
+                killed = 0
+                for ext in vo.VOICE_EXT:
+                    f = vo.voice_dir(self.root) / f"shot_{sid:03d}{ext}"
+                    if f.exists():
+                        f.unlink()
+                        killed += 1
+                return self._json({"ok": True, "removed": killed})
+            return self._send(404, b"", "text/plain")
+        except Exception as e:
+            return self._json({"error": str(e)}, 500)
 
 
 def serve(root: str | Path, port: int = 8765, host: str = "127.0.0.1"):

@@ -71,11 +71,33 @@ curl.exe -X PATCH "http://127.0.0.1:8765/api/shots/13" -H "Content-Type: applica
 
 ### ⑥ 出成片
 
+先自检，再出：
+
 ```powershell
+python -m shotcraft check --root "<工程目录>"
 python -m shotcraft render --root "<工程目录>" --out "<工程目录>/out/final.mp4"
 ```
 
-或 `POST /api/render` 走服务（有进度条）。二十镜约十秒。
+或 `POST /api/render` 走服务（有进度条）。二十镜约十秒。自检有 error 时会被拦住，确实要出加 `--force`。
+
+## 声音：四种方案
+
+改字幕不动声音。用户说"把这句改成 XX"时，先问清楚是**只改字幕**还是**连读音一起改**。
+
+| 方案 | 怎么做 |
+|---|---|
+| `source` 保留原声 | 默认，什么都不动 |
+| `mix` 只换改过的句子 | 上传 `assets/voice/shot_00N.wav`，原声只在这些镜被压掉 |
+| `tts` 全部用配音 | 每镜都要有配音，缺的镜静音 |
+| `mute` 静音 | 不要声音 |
+
+```powershell
+curl.exe -X PUT "http://127.0.0.1:8765/api/audio" -H "Content-Type: application/json" -d "{\"mode\":\"mix\"}"
+```
+
+配音上传：`PUT /api/voice/{镜号}?name=x.wav`（裸字节），文件落到 `assets/voice/shot_00N.wav`。
+
+**必做**：每镜把「原片这一镜说的是」填进 `voice` 字段。填了之后 check 才能发现"字幕改了但声音没改"。
 
 ### ⑦ 交付
 
@@ -90,6 +112,9 @@ python -m shotcraft render --root "<工程目录>" --out "<工程目录>/out/fin
 | 成片比计划短 | 有 `skip` 镜 | `skip` 会出黑场保时长，若真删需重排时间轴 |
 | 找不到 ffmpeg | 不在 PATH | 设 `SHOTCRAFT_FFMPEG` |
 | 中文变方块 | 字体缺 | 设 `SHOTCRAFT_FONT` 指向中文字体 |
+| 自检报"字幕改了但声音没改" | `voice` 与 `line` 不一致且这镜没配音 | 要么改 `voice`，要么上传配音 |
+| 出片卡住不动、CPU 拉满 | 音轨滤镜无限流 | 旧版本 bug，升级后已修 |
+| 横图塞进竖屏被人裁掉头 | 比例差太多 | 换图，或在 check 里忽略 |
 
 ## 和 rea-video 的关系
 

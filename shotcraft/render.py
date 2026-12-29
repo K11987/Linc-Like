@@ -130,12 +130,25 @@ def _seg_blank(project: dict, shot: dict, out: Path, build: Path) -> None:
     ], cwd=build)
 
 
-def render(root: str | Path, out_path: str | Path | None = None, on_progress=None) -> dict:
+def render(root: str | Path, out_path: str | Path | None = None, on_progress=None, force: bool = False) -> dict:
     from . import project as pj
+    from . import check as ck
+    from . import voice as vo
 
     root = Path(root)
     project = pj.load(root)
     spec = project["spec"]
+
+    # 出片前先自检：有时间轴断裂、图丢了、字幕跑出画面这类硬伤，默认不往下渲
+    chk = ck.precheck(project, root)
+    if not chk["ok"] and not force:
+        return {
+            "ok": False,
+            "blocked": chk,
+            "output": None,
+            "message": "自检没通过，先改这些问题（改完重试；确定要强出加 --force）",
+        }
+
     build = root / "build"
     if build.exists():
         shutil.rmtree(build)
@@ -201,28 +214,15 @@ def render(root: str | Path, out_path: str | Path | None = None, on_progress=Non
     ff.run(["-f", "concat", "-safe", "0", "-i", "list.txt", "-c", "copy", str(silent)], cwd=build)
 
     # 音轨
-    audio = spec.get("audio", {}) or {}
     dur = sum(float(s["duration"]) for s in shots)
     out_path = Path(out_path) if out_path else root / "out" / f"{project.get('name', 'final')}.mp4"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     tick(total, "合音轨")
 
-    if audio.get("mode") == "file" and audio.get("path"):
-        ff.run([
-            "-i", str(silent), "-i", str(audio["path"]),
-            "-map", "0:v:0", "-map", "1:a:0",
-            "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", str(out_path),
-        ], cwd=build)
-    elif project["source"].get("has_audio"):
-        ff.run([
-            "-i", str(silent), "-i", project["source"]["path"],
-            "-map", "0:v:0", "-map", "1:a:0",
-            "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", str(out_path),
-        ], cwd=build)
-    else:
-        shutil.copy(silent, out_path)
+    audio_report = vo.apply_audio(project, root, silent, out_path)
 
     info = ff.probe(out_path)
+    post = ck.postcheck(out_path, project)
     result = {
         "ok": True,
         "output": str(out_path),
@@ -231,6 +231,9 @@ def render(root: str | Path, out_path: str | Path | None = None, on_progress=Non
         "size": info["size"],
         "skipped": skipped,
         "fallbacks": missing,
+        "audio": audio_report,
+        "precheck": chk["counts"],
+        "postcheck": post,
         "finished": time.strftime("%Y-%m-%d %H:%M:%S"),
     }
     (root / "render_report.json").write_text(

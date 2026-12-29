@@ -27,7 +27,8 @@ def new_project(video: str, name: str | None = None) -> dict:
             "height": info["height"],
             "fps": info["fps"],
             "subtitle": dict(DEFAULT_SUBTITLE),
-            "audio": {"mode": "source", "path": None},  # source=用原片音轨；file=换成指定音频
+            # source=保留原声 / tts=逐镜配音 / mix=原声打底只盖改过的那几句 / mute=静音
+            "audio": {"mode": "source", "path": None},
             "transition": {"type": "cut", "duration": 0.0},
         },
         "shots": [],
@@ -199,6 +200,7 @@ def patch_shot(project: dict, shot_id: int, patch: dict) -> dict:
     allowed = {
         "action", "line", "hint", "owner", "stills", "refs", "clip",
         "subtitle_y", "subtitle_size", "muted", "start", "end",
+        "voice",  # 这一镜实际说的话（原片原话）。和 line 不一致就会被 check 抓出来
     }
     for k, v in patch.items():
         if k not in allowed:

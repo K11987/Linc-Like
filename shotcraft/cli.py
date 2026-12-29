@@ -41,8 +41,37 @@ def cmd_import(a):
 
 def cmd_render(a):
     root = Path(a.root).resolve()
-    result = rn.render(root, a.out, lambda d: print(f"  [{d.get('done')}/{d.get('total')}] {d.get('message', '')}", flush=True))
+    result = rn.render(root, a.out,
+                       lambda d: print(f"  [{d.get('done')}/{d.get('total')}] {d.get('message', '')}", flush=True),
+                       force=a.force)
+    if not result.get("ok") and result.get("blocked"):
+        blk = result["blocked"]
+        print(f"自检没过（{blk['summary']}），没有出片：\n")
+        for e in blk["errors"]:
+            print(f"  ✗ {e['msg']}")
+        for w in blk["warnings"]:
+            print(f"  ! {w['msg']}")
+        print("\n改完再跑，或者加 --force 强行出片。")
+        return 1
     print(json.dumps(result, ensure_ascii=False, indent=1))
+    return 0
+
+
+def cmd_check(a):
+    from . import check as ck
+    root = Path(a.root).resolve()
+    proj = pj.load(root)
+    res = ck.precheck(proj, root)
+    print(f"自检：{res['summary']}\n")
+    for e in res["errors"]:
+        print(f"  ✗ {e['msg']}")
+    for w in res["warnings"]:
+        print(f"  ! {w['msg']}")
+    for i in res["infos"]:
+        print(f"  - {i['msg']}")
+    if a.json:
+        print(json.dumps(res, ensure_ascii=False, indent=1))
+    return 0 if res["ok"] else 1
 
 
 def cmd_probe(a):
@@ -72,7 +101,13 @@ def main(argv=None):
     p = sub.add_parser("render", help="按 project.json 出成片")
     p.add_argument("--root", required=True)
     p.add_argument("--out", default=None)
+    p.add_argument("--force", action="store_true", help="自检有错也强行出片")
     p.set_defaults(func=cmd_render)
+
+    p = sub.add_parser("check", help="出片前自检（时间轴/字幕/素材/声音）")
+    p.add_argument("--root", required=True)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_check)
 
     p = sub.add_parser("probe", help="看一条视频的参数")
     p.add_argument("video")
