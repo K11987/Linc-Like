@@ -6,6 +6,9 @@ preview/
 thumbs/
 assets/user/
 
+# 自测临时目录（跑 tests/selftest.py 会自动生成）
+_selftest/
+
 # Python
 __pycache__/
 *.pyc
