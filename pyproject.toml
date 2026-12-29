@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "shotcraft"
+version = "0.1.0"
+description = "分镜工作台：拆镜、逐镜改、本地 ffmpeg 出片"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+authors = [{ name = "{{YOUR_NAME}}" }]
+keywords = ["video", "storyboard", "ffmpeg", "remake", "local-first"]
+dependencies = []
+
+[project.optional-dependencies]
+# 拆解后端（可选）。不装也能手工建镜头表。
+analyze = ["rea-video"]
+
+[project.scripts]
+shotcraft = "shotcraft.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["shotcraft*"]
+
+[tool.setuptools.package-data]
+shotcraft = ["../web/*"]

@@ -1,0 +1,27 @@
+ShotCraft
+Copyright 2026 {{YOUR_NAME}}
+
+This product includes software developed at ShotCraft.
+
+---
+
+第三方组件说明 / Third-party notices
+
+1) rea-video
+   https://github.com/JuneYaooo/rea-video
+   Copyright 2026 JuneYaooo
+   Licensed under the Apache License, Version 2.0
+
+   用途：可选的视频拆解后端（shot-level 拆镜、首帧提取、人声/配乐分离）。
+   本项目**不包含**它的源码，仅在用户自行安装后通过命令行调用。
+   如果分发中包含 rea-video 的代码或修改版本，必须随附其 Apache-2.0 许可证
+   与本 NOTICE，并保留原始版权声明。
+
+2) FFmpeg
+   https://ffmpeg.org
+   Licensed under LGPL/GPL (视编译选项)
+
+   用途：所有画面渲染、拼接、编码。以独立可执行文件方式调用，不做静态链接。
+
+3) 字体
+   本程序调用系统自带中文字体（微软雅黑 / 苹方 / 文泉驿 / Noto），不随包分发字体文件。

@@ -1,0 +1,98 @@
+"""命令行入口：shotcraft new / import / serve / render。"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import ffmpeg as ff
+from . import project as pj
+from . import render as rn
+from . import server as sv
+
+BANNER = "ShotCraft · 本地视频二创工作台"
+
+
+def cmd_new(a):
+    root = Path(a.root).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    proj = pj.new_project(a.video, a.name)
+    if a.work:
+        pj.import_rea_work(proj, a.work)
+    made = pj.make_thumbs(proj, root)
+    pj.save(root, proj)
+    s = pj.summary(proj)
+    print(f"工程已建：{root}")
+    print(f"源片 {proj['source']['width']}x{proj['source']['height']} "
+          f"{proj['source']['duration']:.2f}s @ {proj['source']['fps']}fps")
+    print(f"镜头 {s['shots']} 个，共 {s['total']}s，抽首帧 {made} 张")
+
+
+def cmd_import(a):
+    root = Path(a.root).resolve()
+    proj = pj.load(root)
+    pj.import_rea_work(proj, a.work)
+    made = pj.make_thumbs(proj, root)
+    pj.save(root, proj)
+    s = pj.summary(proj)
+    print(f"导入完成：{s['shots']} 镜 / {s['total']}s（来自 {a.work}），抽首帧 {made} 张")
+
+
+def cmd_render(a):
+    root = Path(a.root).resolve()
+    result = rn.render(root, a.out, lambda d: print(f"  [{d.get('done')}/{d.get('total')}] {d.get('message', '')}", flush=True))
+    print(json.dumps(result, ensure_ascii=False, indent=1))
+
+
+def cmd_probe(a):
+    print(json.dumps(ff.probe(a.video), ensure_ascii=False, indent=1))
+
+
+def cmd_serve(a):
+    sv.serve(a.root, a.port, a.host)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="shotcraft", description=BANNER)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("new", help="用一条视频建工程")
+    p.add_argument("video")
+    p.add_argument("--root", required=True, help="工程目录")
+    p.add_argument("--name", default=None)
+    p.add_argument("--work", default=None, help="可选：rea-video / 工作台产物目录，直接导入镜头表")
+    p.set_defaults(func=cmd_new)
+
+    p = sub.add_parser("import", help="把 rea-video 拆解产物导入已有工程")
+    p.add_argument("work")
+    p.add_argument("--root", required=True)
+    p.set_defaults(func=cmd_import)
+
+    p = sub.add_parser("render", help="按 project.json 出成片")
+    p.add_argument("--root", required=True)
+    p.add_argument("--out", default=None)
+    p.set_defaults(func=cmd_render)
+
+    p = sub.add_parser("probe", help="看一条视频的参数")
+    p.add_argument("video")
+    p.set_defaults(func=cmd_probe)
+
+    p = sub.add_parser("serve", help="起本地服务（H5 编辑器）")
+    p.add_argument("--root", required=True)
+    p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--host", default="127.0.0.1")
+    p.set_defaults(func=cmd_serve)
+
+    a = ap.parse_args(argv)
+    try:
+        return a.func(a) or 0
+    except KeyboardInterrupt:
+        return 130
+    except Exception as e:
+        print(f"错误：{e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

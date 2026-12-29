@@ -1,0 +1,19 @@
+# 工程产物（不要提交）
+work/
+out/
+build/
+preview/
+thumbs/
+assets/user/
+
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+dist/
+
+# 系统
+.DS_Store
+Thumbs.db
+desktop.ini
