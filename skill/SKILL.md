@@ -54,10 +54,10 @@ H5 里改会自己保存。用户如果在对话里说，就调 API：
 
 ```powershell
 # 改单镜（只传要改的字段）
-curl.exe -X PATCH "http://127.0.0.1:8765/api/shots/11" -H "Content-Type: application/json" -d "{\"action\":\"still\",\"stills\":[\"D:/素材/医院.jpg\"]}"
+curl.exe -X PATCH "http://127.0.0.1:8765/api/shots/11" -H "Content-Type: application/json" -d "{\"action\":\"still\",\"stills\":[\"D:/素材/图1.jpg\"]}"
 
 # 改台词
-curl.exe -X PATCH "http://127.0.0.1:8765/api/shots/13" -H "Content-Type: application/json" -d "{\"line\":\"我找的是王楠楠给我扎的针\"}"
+curl.exe -X PATCH "http://127.0.0.1:8765/api/shots/13" -H "Content-Type: application/json" -d "{\"line\":\"周六上午十点，人不多\"}"
 ```
 
 字段：`action`(keep/still/clip/skip)、`stills`、`clip`、`line`、`hint`、`subtitle_y`、`subtitle_size`。
