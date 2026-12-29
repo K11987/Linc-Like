@@ -215,7 +215,21 @@ def render(root: str | Path, out_path: str | Path | None = None, on_progress=Non
 
     # 音轨
     dur = sum(float(s["duration"]) for s in shots)
-    out_path = Path(out_path) if out_path else root / "out" / f"{project.get('name', 'final')}.mp4"
+    if not out_path:
+        # 默认输出绝不能和源片同名：否则第二次出片会切"上一版的成片"，
+        # 字幕叠两层、音轨被处理两遍，一次比一次糊
+        name = project.get("name") or "final"
+        src = project.get("source", {}).get("path") or ""
+        src_p = Path(src)
+        if not src_p.is_absolute() and src:
+            src_p = (root / src_p)
+        cand = root / "out" / f"{name}.mp4"
+        try:
+            clash = bool(src) and src_p.exists() and cand.resolve() == src_p.resolve()
+        except Exception:
+            clash = False
+        out_path = (root / "out" / f"{name}_改.mp4") if clash else cand
+    out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     tick(total, "合音轨")
 

@@ -162,6 +162,13 @@ def precheck(project: dict, root: str | Path) -> dict:
     has_audio = bool(project.get("source", {}).get("has_audio"))
     if mode == "source" and not has_audio:
         _add(warns, "warn", "no_source_audio", "源片没有音轨，成片会全程无声")
+
+    # 源片如果是从 out/ 里拿的成片，等于在成片上再改一遍：字幕叠两层、画面二次压缩
+    src_path = (project.get("source") or {}).get("path") or ""
+    if src_path and Path(src_path).parent.name.lower() == "out":
+        _add(warns, "warn", "source_is_output",
+             "源片在 out/ 目录里，看着像是一版已经出过的成片 —— 拿它当源会字幕叠两层、"
+             "画面再压一次。建议换回原始素材", None)
     voices = vo.collect(project, root)
     if voices and mode == "source":
         _add(warns, "warn", "voice_ignored",
@@ -178,6 +185,7 @@ def precheck(project: dict, root: str | Path) -> dict:
                  f"这些镜头没有配音：{silent_shots}" + ("，会变成静音" if mode == "tts" else "，沿用原声"), None)
 
     # 配音本身的质量：不管当前用哪种声音方案都查，免得等出片才发现
+    voice_levels: dict[int, float] = {}
     for sid, p in voices.items():
         shot = next((x for x in shots if int(x["id"]) == sid), None)
         if not shot:
@@ -187,17 +195,25 @@ def precheck(project: dict, root: str | Path) -> dict:
         if vd and vd > sd + 0.15:
             _add(warns, "warn", "voice_too_long",
                  f"镜头 {sid} 配音 {vd:.2f}s 比画面 {sd:.2f}s 长，后半句会被下一镜切掉", sid)
-        lv = vo.measure_lufs(p)
+        lv = vo.talk_level(p)
+        if lv is None:
+            lv = vo.measure_lufs(p)
         if lv is not None:
-            g = vo.TARGET_VOICE_LUFS - lv
-            if abs(g) > vo.GAIN_CAP - 2:
+            voice_levels[sid] = lv
+
+    # 配音之间互相比，找最响的那条当基准 —— 出片时所有配音都会对齐到原声的说话电平，
+    # 所以这里只提示"彼此差多少"，不再拿固定的 -16 LUFS 说事
+    if len(voice_levels) >= 1:
+        top = max(voice_levels.values())
+        for sid, lv in sorted(voice_levels.items()):
+            g = top - lv
+            if g > vo.GAIN_CAP - 2:
                 _add(warns, "warn", "voice_gain_big",
-                     f"镜头 {sid} 配音响度只有 {lv:.0f} LUFS，要提 {g:.0f}dB 才能跟别的镜对齐，"
-                     f"提这么多会把底噪一起放大 —— 建议重录或换个音源", sid)
-            elif abs(g) > 6:
+                     f"镜头 {sid} 配音比别的镜轻 {g:.0f}dB，要提这么多才能拉平，"
+                     f"底噪会一起放大 —— 建议重录或换个音源", sid)
+            elif g > 6:
                 _add(infos, "info", "voice_gain",
-                     f"镜头 {sid} 配音会自动{'提' if g > 0 else '压'} {abs(g):.0f}dB 对齐到 "
-                     f"{vo.TARGET_VOICE_LUFS:.0f} LUFS", sid)
+                     f"镜头 {sid} 配音比别的镜轻 {g:.0f}dB，出片时会自动提上来对齐原声", sid)
 
     # 字幕改了、声音没改 —— 这是最容易翻车的地方
     for s in shots:
@@ -259,6 +275,31 @@ def postcheck(out_path: str | Path, project: dict) -> dict:
         _add(warns, "warn", "peak_hot", f"峰值 {pk:.1f}dB 快贴到 0 了，有爆音风险")
     _add(infos, "info", "ok_size", f"体积 {info['size'] / 1048576:.1f}MB，{info['duration']:.2f}s")
 
+    # 逐镜音量表：全片解一次，按镜区间取说话电平（90 分位，避开句中停顿）
+    levels: dict[str, float] = {}
+    if ad > 0.1:
+        try:
+            rows = vo.scan_levels(out_path)
+            t = 0.0
+            for s in sorted(project.get("shots", []), key=lambda x: int(x["id"])):
+                dur = float(s.get("duration") or 0)
+                seg = [v for (tt, v) in rows if t <= tt < t + dur and v > -70]
+                if seg:
+                    seg.sort()
+                    levels[str(int(s["id"]))] = round(seg[int(len(seg) * 0.9) - 1 if len(seg) > 1 else 0], 1)
+                t += dur
+            if len(levels) >= 3:
+                vals = sorted(levels.values())
+                mid = vals[len(vals) // 2]
+                quiet = {k: v for k, v in levels.items() if v < mid - 6}
+                if quiet:
+                    names = "、".join(f"镜{k}({v:.0f}dB)" for k, v in sorted(quiet.items(), key=lambda x: int(x[0])))
+                    _add(infos, "info", "quiet_shots",
+                         f"这几镜声音明显比别人小：{names}，全片中位 {mid:.0f}dB。"
+                         f"换了配音的镜多半是配音录太轻（重录最省事）；没换的镜是原片这镜本身说话就轻")
+        except Exception:
+            pass
+
     return {
         "ok": not errors,
         "errors": errors,
@@ -268,4 +309,5 @@ def postcheck(out_path: str | Path, project: dict) -> dict:
         "duration": info["duration"],
         "planned": round(planned, 3),
         "size": info["size"],
+        "shot_levels": levels,
     }

@@ -77,12 +77,56 @@ def measure_lufs(path: str | Path) -> float | None:
         return None
 
 
+def scan_levels(path: str | Path) -> list[tuple[float, float]]:
+    """一次解码全片，返回 [(时刻秒, 这段的 RMS dB)]，用来做逐镜音量表。
+
+    比一镜一镜单独截取快得多（全片只解一次），粒度约 0.4 秒。
+    """
+    try:
+        cmd = [ff.ffmpeg(), "-hide_banner", "-nostdin", "-i", str(path), "-vn",
+               "-af", "astats=metadata=1:reset=1,"
+                      "ametadata=mode=print:key=lavfi.astats.Overall.RMS_level:file=-",
+               "-f", "null", "-"]
+        r = __import__("subprocess").run(cmd, capture_output=True, text=True,
+                                         encoding="utf-8", errors="replace", timeout=600)
+        rows: list[tuple[float, float]] = []
+        t: float | None = None
+        for line in (r.stdout or "").splitlines():
+            m = re.match(r"frame:\d+\s+pts:\S+\s+pts_time:(-?[\d.]+)", line.strip())
+            if m:
+                t = float(m.group(1))
+                continue
+            m = re.search(r"RMS_level=(-?[\d.]+|-inf)", line)
+            if m and t is not None:
+                v = m.group(1)
+                rows.append((t, -120.0 if v == "-inf" else float(v)))
+        return rows
+    except Exception:
+        return []
+
+
+def talk_level(path: str | Path) -> float | None:
+    """说话时的电平：全片按 ~0.4s 切片，取前 10% 高的那档的 90 分位。
+
+    比整体 LUFS 更贴"人听着有多大声"—— 整体 LUFS 会把片中的长停顿算进去，
+    原声口播测出来常常比实际说话低 4~7dB，照着它对齐，配音就会明显偏轻。
+    """
+    rows = scan_levels(path)
+    vals = sorted(v for _, v in rows if v > -70)
+    if not vals:
+        return None
+    i = int(len(vals) * 0.9) - 1
+    return vals[max(0, min(i, len(vals) - 1))]
+
+
 def normalize_voice(src: Path, dst: Path, target: float = TARGET_VOICE_LUFS) -> tuple[Path, float]:
-    """把一条配音拉到统一响度，顺手统一采样率和声道。
+    """把一条配音拉到目标电平，顺手统一采样率和声道。
 
     返回（文件, 实际用了多少 dB 增益）。量不出响度就原样转格式，不动音量。
     """
-    i = measure_lufs(src)
+    i = talk_level(src)
+    if i is None:
+        i = measure_lufs(src)
     gain = 0.0 if i is None else max(-GAIN_CAP, min(GAIN_CAP, target - i))
     af = f"volume={gain:.2f}dB,alimiter=limit={LIMIT_LINEAR}:level=false:latency=1"
     ff.run([
@@ -124,13 +168,23 @@ def build_voice_track(project: dict, root: str | Path, out: Path) -> tuple[Path 
 
     norm_dir = root / "build" / "norm"
     norm_dir.mkdir(parents=True, exist_ok=True)
+    # 配音对齐到原片自己的说话电平：原片说话大概多大声，新配音就调成多大声
+    target = TARGET_VOICE_LUFS
+    src_path = (project.get("source") or {}).get("path") or ""
+    try:
+        if src_path and Path(src_path).exists():
+            tl = talk_level(src_path)
+            if tl is not None:
+                target = tl
+    except Exception:
+        pass
     gains: dict[int, float] = {}
     normalized: dict[int, Path] = {}
     for s in order:
         sid = int(s["id"])
         src = voices[sid]
         dst = norm_dir / f"v_{sid:03d}.wav"
-        p, g = normalize_voice(src, dst)
+        p, g = normalize_voice(src, dst, target)
         normalized[sid] = p
         gains[sid] = g
 
@@ -170,7 +224,7 @@ def build_voice_track(project: dict, root: str | Path, out: Path) -> tuple[Path 
         *args, "-filter_complex", chain, "-map", "[a]",
         "-c:a", "aac", "-b:a", "192k", "-t", f"{total:.3f}", str(out),
     ])
-    return out, [int(s["id"]) for s in order], gains
+    return out, [int(s["id"]) for s in order], gains, round(target, 1)
 
 
 def build_base_track(project: dict, root: str | Path, cuts: list[tuple[float, float]], out: Path) -> Path | None:
@@ -201,10 +255,9 @@ def build_base_track(project: dict, root: str | Path, cuts: list[tuple[float, fl
         keep.append((cur, total))
 
     fmt = "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo"
-    # 原声也要拉到和配音同一水平，否则「新配音 -16、原声 -34」，一开口就忽大忽小
-    lufs_src = measure_lufs(src)
-    gain_src = 0.0 if lufs_src is None else max(-GAIN_CAP, min(GAIN_CAP, TARGET_VOICE_LUFS - lufs_src))
-    fmt_gain = f"{fmt},volume={gain_src:.2f}dB"
+    # 原声一个采样都不动 —— 只转格式。配音会被对齐到它的说话电平，
+    # 所以 mix 出来两者一样大声，而原片的自然起伏全保留
+    fmt_gain = f"{fmt}"
 
     parts: list[str] = []
     labels: list[str] = []
@@ -268,9 +321,13 @@ def apply_audio(project: dict, root: str | Path, silent_video: Path, out_path: P
         return report
 
     if mode in ("tts", "mix"):
-        vt, ids, gains = build_voice_track(project, root, work / "voice.m4a")
+        vt, ids, gains, target = build_voice_track(project, root, work / "voice.m4a")
         report["voiced_shots"] = ids
         report["gains"] = gains
+        report["voice_target_db"] = target
+        capped = [sid for sid, g in gains.items() if abs(g) >= GAIN_CAP - 0.01]
+        if capped:
+            report["gain_capped"] = capped
         if vt is None:
             mode = "source"
             report["mode"] = "source"
@@ -297,6 +354,9 @@ def apply_audio(project: dict, root: str | Path, silent_video: Path, out_path: P
                 "-t", f"{total:.3f}", str(tmp),
             ])
             report["note"] = f"原声保留，{len(ids)} 镜的原声整段静音并换上新配音"
+        if report.get("gain_capped"):
+            tip = f"；镜 {report['gain_capped']} 的配音太轻，提满 {GAIN_CAP:.0f}dB 还差一截，建议重录"
+            report["note"] = (report.get("note") or "") + tip
 
     if mode == "source":
         has_audio = bool(project["source"].get("has_audio"))
@@ -317,4 +377,7 @@ def apply_audio(project: dict, root: str | Path, silent_video: Path, out_path: P
     report["loudness"] = finalize_loudness(tmp, out_path)
     if mode == "tts":
         report["note"] = f"整片用 {len(report['voiced_shots'])} 段配音，其余镜头静音"
+        if report.get("gain_capped"):
+            report["note"] += (f"；镜 {report['gain_capped']} 的配音太轻，"
+                               f"提满 {GAIN_CAP:.0f}dB 还差一截，建议重录")
     return report
