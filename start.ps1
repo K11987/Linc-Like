@@ -1,6 +1,8 @@
 # ShotCraft launcher (Windows)
 # 用法：右键「使用 PowerShell 运行」，或： .\start.ps1 -Root "D:\work\demo"
-# 首次运行会自动补依赖（FFmpeg 约 110MB，只下一次），之后完全离线。
+#
+# 缺东西时会停下来问一句，你按 Y 它才动手，按回车就什么都不做。
+# 装的东西只落在本项目内，不写系统目录、不改 PATH、不动注册表。
 param(
   [string]$Root = ".",
   [int]$Port = 8765,
@@ -25,26 +27,50 @@ function Find-Python {
 }
 
 $py = Find-Python
+
 if (-not $py) {
   Write-Host ""
-  Write-Host "  没有找到 Python 3.10 以上版本 —— ShotCraft 自己装不了 Python，需要你先装一次。" -ForegroundColor Red
+  Write-Host "  这台机器上没有 Python 3.10 以上版本。ShotCraft 跑在 Python 上，没有它起不来。" -ForegroundColor Yellow
+  Write-Host "  （程序没法给自己装 Python，这一步只能你来。）" -ForegroundColor DarkGray
   Write-Host ""
-  Write-Host "  最快的方式，复制这一行到 PowerShell 里回车：" -ForegroundColor Yellow
-  Write-Host "      winget install -e --id Python.Python.3.12" -ForegroundColor Cyan
+
+  $wg = Get-Command winget -ErrorAction SilentlyContinue
+  $did = $false
+  if ($wg) {
+    $ans = Read-Host "  要我用 winget 帮你装 Python 3.12 吗？会装进系统，途中可能弹 UAC 确认。[y/N]"
+    if ($ans -match '^(y|yes|是)$') {
+      Write-Host "  正在装…（要几分钟）" -ForegroundColor Gray
+      & winget install -e --id Python.Python.3.12 --accept-source-agreements --accept-package-agreements
+      $did = $true
+    }
+  } else {
+    Write-Host "  这台机器没有 winget（Win10 1809 以前的系统没有）。" -ForegroundColor DarkGray
+  }
+
+  if (-not $did) {
+    Write-Host ""
+    Write-Host "  那手动装，两种都行：" -ForegroundColor Gray
+    Write-Host "      1) 去 https://www.python.org/downloads/ 下载，安装时勾上 Add python.exe to PATH" -ForegroundColor Cyan
+    Write-Host "      2) 有 winget 的话：winget install -e --id Python.Python.3.12" -ForegroundColor Cyan
+    Write-Host ""
+    pause
+    exit 1
+  }
+
   Write-Host ""
-  Write-Host "  或者去 https://www.python.org/downloads/ 下载，安装时勾上 Add python.exe to PATH。" -ForegroundColor Gray
-  Write-Host "  装完重开一个窗口再跑本脚本。" -ForegroundColor Gray
+  Write-Host "  装完了。但新装的 Python 要新开一个窗口才会进 PATH ——" -ForegroundColor Yellow
+  Write-Host "  请把这个窗口关掉，重新右键运行本脚本。" -ForegroundColor Yellow
   Write-Host ""
   pause
-  exit 1
+  exit 0
 }
 
 if (-not $SkipDeps) {
-  & $py -m shotcraft doctor
+  # 少了 FFmpeg 会在这里问一句，回车＝不装
+  & $py -m shotcraft doctor --install
   if ($LASTEXITCODE -ne 0) {
     Write-Host ""
-    Write-Host "  上面写着缺什么、怎么装。装完重跑本脚本就行。" -ForegroundColor Yellow
-    Write-Host "  不想现在装也可以，加 -SkipDeps 跳过检查，但出片会失败。" -ForegroundColor Gray
+    Write-Host "  还差依赖，装完再跑本脚本。加 -SkipDeps 可以跳过检查（但出片会失败）。" -ForegroundColor Yellow
     pause
     exit 1
   }

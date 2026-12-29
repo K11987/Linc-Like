@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # ShotCraft launcher (macOS / Linux)
 # 用法： ./start.sh [工程目录] [端口]
-# 首次运行会自动补依赖（FFmpeg），之后完全离线。
+#
+# 缺东西时会停下来问一句，按 Y 才动手，回车什么都不做。
+# 装的东西只落在本项目内，不写系统目录、不改 PATH。
 set -e
 ROOT="${1:-.}"
 PORT="${2:-8765}"
@@ -18,21 +20,37 @@ done
 
 if [ -z "$PY" ]; then
   echo ""
-  echo "  没有找到 Python 3.10+，ShotCraft 装不了 Python，需要你先装一次。"
+  echo "  这台机器上没有 Python 3.10+。ShotCraft 跑在 Python 上，没有它起不来。"
+  echo "  （程序没法给自己装 Python，这一步只能你来。）"
   echo ""
   case "$(uname -s)" in
-    Darwin) echo "      brew install python@3.12" ;;
-    *)      echo "      sudo apt install python3        # Debian/Ubuntu"
-            echo "      sudo dnf install python3        # Fedora/RHEL" ;;
+    Darwin)
+      if command -v brew >/dev/null 2>&1; then
+        printf "  要我用 Homebrew 帮你装 Python 吗？[y/N] "
+        read -r ans
+        case "$ans" in
+          y|Y|yes|是) brew install python@3.12; echo ""; echo "  装好了，重跑 ./start.sh"; exit 0 ;;
+        esac
+        echo "  那手动装：brew install python@3.12"
+      else
+        echo "  先装 Homebrew：https://brew.sh   然后 brew install python@3.12"
+      fi ;;
+    *)
+      echo "  手动装，一条命令："
+      echo "      sudo apt install python3        # Debian / Ubuntu"
+      echo "      sudo dnf install python3        # Fedora / RHEL"
+      echo "      sudo pacman -S python           # Arch"
+      echo "  （要 sudo 密码，所以这一步不替你跑。）" ;;
   esac
   echo ""
   exit 1
 fi
 
 echo "检查运行环境..."
-"$PY" -m shotcraft doctor || {
+# 少了 FFmpeg 会在这里问一句，回车＝不装
+"$PY" -m shotcraft doctor --install || {
   echo ""
-  echo "  上面写着缺什么、怎么装。装完重跑本脚本就行。"
+  echo "  还差依赖，装完再跑本脚本。"
   exit 1
 }
 

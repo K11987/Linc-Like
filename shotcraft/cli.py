@@ -84,6 +84,12 @@ ICON = {"ok": "✓", "warn": "!", "fail": "✗", "info": "-"}
 def cmd_doctor(a):
     from . import deps
     deps.activate()
+
+    # 只有加了 --install 才会问「要不要帮你下」，且默认答案是不
+    installing = getattr(a, "install", False)
+    if installing:
+        deps.maybe_install_ffmpeg()
+
     res = deps.doctor()
 
     print("\nShotCraft 环境体检\n")
@@ -96,7 +102,8 @@ def cmd_doctor(a):
     if res["ready"]:
         print("可以直接用了：python -m shotcraft serve --root <工程目录>")
     else:
-        print("还差关键依赖。按上面的命令装一下，装完重跑这条自检。")
+        print("还差关键依赖。跑 python -m shotcraft doctor --install 可以让它帮你下 FFmpeg，")
+        print("或者照着上面的命令自己装。")
     if a.json:
         print(json.dumps(res, ensure_ascii=False, indent=1))
     return 0 if res["ready"] else 1
@@ -139,7 +146,9 @@ def main(argv=None):
     p.add_argument("video")
     p.set_defaults(func=cmd_probe)
 
-    p = sub.add_parser("doctor", help="体检：Python / FFmpeg / 字体够不够，并给出安装方式")
+    p = sub.add_parser("doctor", help="体检：Python / FFmpeg / 字体够不够")
+    p.add_argument("--install", action="store_true",
+                   help="缺 FFmpeg 时问一句，同意就下到项目 .tools/bin（不改系统）")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_doctor)
 

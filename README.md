@@ -92,11 +92,20 @@ flowchart LR
 
 ## 五分钟跑起来
 
-先自检一次。缺什么、怎么装，它一条条列给你，**不会替你下载任何东西**：
+先自检一次。缺什么它会列出来；如果缺 FFmpeg，它会问你一句要不要帮你下——
 
 ```bash
-python -m shotcraft doctor
+python -m shotcraft doctor --install
 ```
+
+```
+  这台机器上没有 FFmpeg，出片要用它。
+  要我帮你下吗？约 114MB，只装在 /你的路径/shotcraft/.tools/bin
+  不写系统目录、不改 PATH、不动注册表，删掉本项目就一起没了。
+  [Y/n]
+```
+
+**默认是不下**，直接回车就走人，它只会把安装命令打给你。按 `Y` 才动手，下完解压到项目里的 `.tools/bin`，不碰系统任何地方。
 
 看到全绿再往下走：
 
@@ -272,7 +281,7 @@ curl -X PUT "http://127.0.0.1:8765/api/voice/13?name=新台词.wav" \
 ## 命令速查
 
 ```bash
-shotcraft doctor                                        # 体检：缺什么、怎么装
+shotcraft doctor [--install]                            # 体检；--install 会问要不要帮忙下 FFmpeg
 shotcraft new <视频> --root <目录> [--work <拆解目录>]   # 建工程
 shotcraft import <拆解目录> --root <目录>                # 只导入镜头表
 shotcraft check --root <目录> [--json]                  # 自检
@@ -308,17 +317,20 @@ python tests/selftest.py
 
 | 依赖 | 必须吗 | 干什么用 | 怎么来 |
 |:---|:---:|:---|:---|
-| **Python 3.10+** | 必须 | 跑主程序 | 见下面第一条命令 |
-| **FFmpeg** + **ffprobe** | 必须 | 所有剪辑、转码、烧字幕 | 见下面，两个一起装 |
+| **Python 3.10+** | 必须 | 跑主程序 | 程序没法给自己装 Python，得你装一次；`start.ps1` 检测不到时会问要不要用 winget 帮你装 |
+| **FFmpeg** + **ffprobe** | 必须 | 所有剪辑、转码、烧字幕 | `doctor --install` 里按 Y 自动装到项目 `.tools/bin`，或自己装，见下 |
 | **中文字体** | 要有字幕就得有 | 画花字、烧字幕 | 系统基本都有，Linux 可能要补 |
 | [rea-video](https://github.com/JuneYaooo/rea-video) | 可选 | 自动拆镜头 | 不装也能用，手填时间码 |
 
 > [!IMPORTANT]
-> 这个项目**不会**替你下载或安装任何东西。理由很简单：FFmpeg 完整构建一百多兆，往你硬盘里塞这么大个东西，应该由你决定，不该由脚本偷偷做。
+> 这个项目默认**不会**动你的系统。只有你在终端里看见那个 `[Y/n]` 并按下 Y，它才会往硬盘里写东西，而且只写在自己项目目录下的 `.tools/bin` —— 不写系统目录、不改 `PATH`、不动注册表。你把文件夹删了，它跟着一起没。
+
+> [!TIP]
+> Python 是唯一没法自动化的一步：一个程序没法给自己装运行环境。但 `start.ps1` 在没有 Python 的机器上仍然能跑（它是 PowerShell），会问你一句要不要用 `winget` 装 Python 3.12，你说 Y 它才装。
 
 ### 自己装 FFmpeg
 
-三个系统各一条命令，复制粘贴即可：
+不想让程序下，就自己装。三个系统各一条命令：
 
 ```powershell
 # Windows（装完要重开一个终端窗口，PATH 才会生效）
