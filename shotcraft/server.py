@@ -130,6 +130,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._file(self.root / "preview" / p.rsplit("/", 1)[-1])
             if p == "/api/health":
                 return self._json({"ok": True, "root": str(self.root), "web": str(WEB)})
+            if p == "/api/env":
+                from . import deps
+                return self._json(deps.doctor())
             return self._send(404, b"not found", "text/plain; charset=utf-8")
         except Exception as e:
             return self._json({"error": str(e), "trace": traceback.format_exc()[-800:]}, 500)

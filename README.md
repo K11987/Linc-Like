@@ -44,7 +44,7 @@ ShotCraft 把这件事拆开：
 | 颜色 | 方式 | 做什么 | 典型场景 |
 |:---:|:---|:---|:---|
 | 🟢 **保留** | `keep` | 从原片精确切出这一段，一帧不改 | 大部分镜头，默认就是这个 |
-| 🟠 **换图** | `still` | 换成一张图，镜头内缓慢推近（1.0 → 1.08） | 例如：把人换成另一张图、把场景换成另一个城市 |
+| 🟠 **换图** | `still` | 换成一张静帧图，镜头内缓慢推近（1.0 → 1.08） | 例如：把人换成另一张图、把场景换成另一个城市 |
 | 🔵 **换视频** | `clip` | 换成一段现成视频，不够长就冻最后一帧 | 例如：插一段补拍的空镜 |
 | ⚫ **不出** | `skip` | 出黑场，**但保留时长** | 这一段内容不要了，又不能让它把后面的时间轴挤歪 |
 
@@ -55,25 +55,18 @@ ShotCraft 把这件事拆开：
 
 ## 换图能换成什么
 
-替换素材可以是一张竖图，也可以是一段视频。下面这四张是我自己用 AI 生成的 9:16 竖屏素材，720×1280，直接丢进 `stills` 就能用——`still` 动作会自动按目标比例裁切、居中、缓慢推近，不需要你预先处理尺寸。
+一张竖图，或者一段现成视频，都行。
 
-<div align="center">
-<table>
-<tr>
-<td><img src="docs/figures/mecha-wide.jpg" width="180" alt="机甲全景" /><br /><sub>机甲全景 · 用作开场</sub></td>
-<td><img src="docs/figures/girl-mecha.jpg" width="180" alt="人物近景" /><br /><sub>人物近景 · 用作口播位</sub></td>
-<td><img src="docs/figures/cloud.jpg" width="180" alt="云海场景" /><br /><sub>远景场景 · 用作转场</sub></td>
-<td><img src="docs/figures/portrait.jpg" width="180" alt="特写" /><br /><sub>人物特写 · 用作情绪镜</sub></td>
-</tr>
-</table>
-</div>
+图片不用你自己先裁。`still`（still frame，静帧）会按成片比例居中裁切，再缓慢推近，所以丢一张 4:3 的随手拍进去也能用，只是上下会被裁掉一点。
 
-换成这些图，一行就够：
+尺寸给个参考：竖版成片用 1080×1920 最饱满，720×1280 也够；横版用 1920×1080。比这再小一档也能出，只是放大后会有点软。
+
+换成这张图，一行就够：
 
 ```bash
 curl -X PATCH http://127.0.0.1:8765/api/shots/3 \
   -H "Content-Type: application/json" \
-  -d '{"action":"still","stills":["D:/素材/girl-mecha.jpg"],"line":"这一段换成新画面"}'
+  -d '{"action":"still","stills":["D:/素材/新画面.jpg"],"line":"这一段换成新画面"}'
 ```
 
 ---
@@ -98,6 +91,14 @@ flowchart LR
 ---
 
 ## 五分钟跑起来
+
+先自检一次。缺什么、怎么装，它一条条列给你，**不会替你下载任何东西**：
+
+```bash
+python -m shotcraft doctor
+```
+
+看到全绿再往下走：
 
 ```bash
 # 1. 建工程（会自动抽每个镜头的首帧）
@@ -271,6 +272,7 @@ curl -X PUT "http://127.0.0.1:8765/api/voice/13?name=新台词.wav" \
 ## 命令速查
 
 ```bash
+shotcraft doctor                                        # 体检：缺什么、怎么装
 shotcraft new <视频> --root <目录> [--work <拆解目录>]   # 建工程
 shotcraft import <拆解目录> --root <目录>                # 只导入镜头表
 shotcraft check --root <目录> [--json]                  # 自检
@@ -302,11 +304,54 @@ python tests/selftest.py
 
 ## 环境要求
 
-| 依赖 | 说明 |
+一共四样东西。Python 和 FFmpeg 得你自己装一次，装完就不用管了。
+
+| 依赖 | 必须吗 | 干什么用 | 怎么来 |
+|:---|:---:|:---|:---|
+| **Python 3.10+** | 必须 | 跑主程序 | 见下面第一条命令 |
+| **FFmpeg** + **ffprobe** | 必须 | 所有剪辑、转码、烧字幕 | 见下面，两个一起装 |
+| **中文字体** | 要有字幕就得有 | 画花字、烧字幕 | 系统基本都有，Linux 可能要补 |
+| [rea-video](https://github.com/JuneYaooo/rea-video) | 可选 | 自动拆镜头 | 不装也能用，手填时间码 |
+
+> [!IMPORTANT]
+> 这个项目**不会**替你下载或安装任何东西。理由很简单：FFmpeg 完整构建一百多兆，往你硬盘里塞这么大个东西，应该由你决定，不该由脚本偷偷做。
+
+### 自己装 FFmpeg
+
+三个系统各一条命令，复制粘贴即可：
+
+```powershell
+# Windows（装完要重开一个终端窗口，PATH 才会生效）
+winget install Gyan.FFmpeg
+```
+
+```bash
+# macOS
+brew install ffmpeg
+
+# Debian / Ubuntu
+sudo apt install ffmpeg
+
+# Fedora / RHEL
+sudo dnf install ffmpeg
+```
+
+不想用包管理器也行：去 [ffmpeg.org/download](https://ffmpeg.org/download.html) 下一个带 `ffmpeg` 和 `ffprobe` 的压缩包，解压后把这两个可执行文件丢进项目里的 `.tools/bin/` 目录（目录不存在就自己建），程序会自动找到它们，不需要配 `PATH`。
+
+### 找不到时用环境变量指
+
+| 变量 | 作用 |
 |:---|:---|
-| Python 3.10+ | 只用标准库，`pip install` 一个包都不需要 |
-| FFmpeg | 在 `PATH` 里即可，或用 `SHOTCRAFT_FFMPEG` 指向可执行文件 |
-| 中文字体 | 自动查找微软雅黑 / 苹方 / 文泉驿 / Noto，也可用 `SHOTCRAFT_FONT` 指定 |
+| `SHOTCRAFT_FFMPEG` | ffmpeg 可执行文件路径 |
+| `SHOTCRAFT_FFPROBE` | ffprobe 可执行文件路径 |
+| `SHOTCRAFT_FONT` | 指定中文字体（`.ttf` / `.ttc`） |
+| `SHOTCRAFT_REA_VIDEO` | rea-video 所在目录 |
+
+Linux 上如果字幕变成方块，缺的是中文字体：
+
+```bash
+sudo apt install fonts-noto-cjk
+```
 
 ---
 

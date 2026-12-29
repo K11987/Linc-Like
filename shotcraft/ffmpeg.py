@@ -7,11 +7,24 @@ import shutil
 import subprocess
 from pathlib import Path
 
-_WIN_CANDIDATES = [
-    r"C:\ffmpeg\bin\ffmpeg.exe",
-    r"D:\AI\rea-video\tools\ffmpeg-9.1-full_build\bin\ffmpeg.exe",
-]
-_POSIX_CANDIDATES = ["/usr/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/opt/homebrew/bin/ffmpeg"]
+_HINT = "跑 `python -m shotcraft doctor` 会告诉你缺什么、怎么装。"
+
+
+def _candidates(name: str) -> list[Path]:
+    """按搜索顺序列出可能的位置：本项目自带的 .tools/bin > 常见安装目录。"""
+    exe = name + (".exe" if os.name == "nt" else "")
+    out: list[Path] = []
+    base = Path(__file__).resolve().parent.parent / ".tools" / "bin"
+    out.append(base / exe)
+    if os.name == "nt":
+        for root in (os.environ.get("LOCALAPPDATA"), os.environ.get("PROGRAMDATA")):
+            if root:
+                out.append(Path(root) / "ShotCraft" / "tools" / "bin" / exe)
+        out += [Path(r"C:\ffmpeg\bin") / exe, Path(r"C:\Program Files\ffmpeg\bin") / exe]
+    else:
+        out += [Path("/usr/bin") / name, Path("/usr/local/bin") / name,
+                Path("/opt/homebrew/bin") / name, Path("/snap/bin") / name]
+    return out
 
 
 def _resolve(name: str) -> str | None:
@@ -21,30 +34,23 @@ def _resolve(name: str) -> str | None:
     found = shutil.which(name)
     if found:
         return found
-    for cand in (_WIN_CANDIDATES if os.name == "nt" else _POSIX_CANDIDATES):
-        p = Path(cand)
-        if p.name.lower().startswith(name) and p.exists():
+    for p in _candidates(name):
+        if p.exists():
             return str(p)
-        sibling = p.with_name(name + p.suffix)
-        if sibling.name.lower() == name + ".exe" and sibling.exists():
-            return str(sibling)
     return None
 
 
 def ffmpeg() -> str:
     p = _resolve("ffmpeg")
     if not p:
-        raise RuntimeError(
-            "找不到 ffmpeg。请安装后把 ffmpeg 加入 PATH，"
-            "或设置环境变量 SHOTCRAFT_FFMPEG 指向可执行文件。"
-        )
+        raise RuntimeError("找不到 ffmpeg。" + _HINT)
     return p
 
 
 def ffprobe() -> str:
     p = _resolve("ffprobe")
     if not p:
-        raise RuntimeError("找不到 ffprobe（通常与 ffmpeg 同目录）。设置 SHOTCRAFT_FFPROBE 指定路径。")
+        raise RuntimeError("找不到 ffprobe（通常与 ffmpeg 同目录）。" + _HINT)
     return p
 
 

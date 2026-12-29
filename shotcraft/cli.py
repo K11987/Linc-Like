@@ -78,7 +78,33 @@ def cmd_probe(a):
     print(json.dumps(ff.probe(a.video), ensure_ascii=False, indent=1))
 
 
+ICON = {"ok": "✓", "warn": "!", "fail": "✗", "info": "-"}
+
+
+def cmd_doctor(a):
+    from . import deps
+    deps.activate()
+    res = deps.doctor()
+
+    print("\nShotCraft 环境体检\n")
+    for c in res["checks"]:
+        print(f" {ICON[c['state']]} {c['label']:<18} {c['detail']}")
+        if c["state"] in ("fail", "warn") and c["fix"]:
+            for line in c["fix"].splitlines():
+                print(f"      → {line}")
+    print()
+    if res["ready"]:
+        print("可以直接用了：python -m shotcraft serve --root <工程目录>")
+    else:
+        print("还差关键依赖。按上面的命令装一下，装完重跑这条自检。")
+    if a.json:
+        print(json.dumps(res, ensure_ascii=False, indent=1))
+    return 0 if res["ready"] else 1
+
+
 def cmd_serve(a):
+    from . import deps
+    deps.activate()
     sv.serve(a.root, a.port, a.host)
 
 
@@ -113,6 +139,10 @@ def main(argv=None):
     p.add_argument("video")
     p.set_defaults(func=cmd_probe)
 
+    p = sub.add_parser("doctor", help="体检：Python / FFmpeg / 字体够不够，并给出安装方式")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_doctor)
+
     p = sub.add_parser("serve", help="起本地服务（H5 编辑器）")
     p.add_argument("--root", required=True)
     p.add_argument("--port", type=int, default=8765)
@@ -121,6 +151,8 @@ def main(argv=None):
 
     a = ap.parse_args(argv)
     try:
+        from . import deps
+        deps.activate()          # 已下载的 FFmpeg 接当前进程，省得用户配 PATH
         return a.func(a) or 0
     except KeyboardInterrupt:
         return 130
