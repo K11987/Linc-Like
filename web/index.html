@@ -120,11 +120,13 @@ footer{display:flex;align-items:center;gap:14px;padding:9px 16px;background:var(
   <label style="color:var(--dim);display:flex;align-items:center;gap:6px">声音
     <select id="audioMode" style="width:auto;padding:4px 8px">
       <option value="source">保留原声</option>
-      <option value="mix">只换改过的句子（原声打底）</option>
-      <option value="tts">全部用配音</option>
+      <option value="mix">只换改过的句子</option>
+      <option value="tts">整片用配音</option>
       <option value="mute">静音</option>
     </select>
   </label>
+  <span id="audioTip" style="color:var(--dim);font-size:11px;max-width:300px;overflow:hidden;
+    white-space:nowrap;text-overflow:ellipsis"></span>
   <div class="progress"><i id="bar"></i></div>
   <span id="saveState" style="color:var(--dim)">已保存</span>
 </footer>
@@ -205,15 +207,18 @@ function label(a){ return {keep:'保留',still:'换图',clip:'换视频',skip:'�
 function esc(s){ return String(s||'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
 
 // ---------- 声音 ----------
-const AUDIO_LABEL = {source:'保留原声',mix:'只换改过的句子',tts:'全部用配音',mute:'静音'};
+const AUDIO_LABEL = {source:'保留原声',mix:'只换改过的句子',tts:'整片用配音',mute:'静音'};
+const AUDIO_TIP = {
+  source:'完全不动原片音轨。改了字幕也不会改读音。',
+  mix:'原声保留；只有上传了配音的镜头，把这几镜的原声整段静音、换上新配音。其余一句不碰。',
+  tts:'整片只用 assets/voice 里的逐镜配音，没上传配音的镜头静音。',
+  mute:'整片不要声音。'
+};
 function syncAudio(){
   const m = (P.spec&&P.spec.audio&&P.spec.audio.mode)||'source';
   $('#audioMode').value = m;
-  document.querySelector('#audioMode').title =
-    m==='source' ? '完全不动原片的声音。改了字幕也不会改读音。'
-    : m==='mix' ? '原声保留，只有上传了配音的那几镜把原声盖掉。改一句只换一句。'
-    : m==='tts' ? '整片都用 assets/voice 里的逐镜配音，没配音的镜头静音。'
-    : '整片不要声音。';
+  $('#audioTip').textContent = AUDIO_TIP[m] || '';
+  $('#audioMode').title = AUDIO_TIP[m] || '';
 }
 async function setAudioMode(m){
   const r = await api.put('/api/audio', {mode:m});
@@ -404,9 +409,13 @@ async function pickVoice(id){
       {method:'PUT', body: await f.arrayBuffer()}).then(x=>x.json());
     if(r.error) return setStatus('err', r.error);
     P.voices = P.voices||{}; P.voices[id] = r.name;
-    if((P.spec.audio.mode||'source')==='source'){ await setAudioMode('mix'); }
+    const m = P.spec.audio.mode||'source';
+    let extra = '';
+    if(m==='source'){ await setAudioMode('mix'); extra = '，声音方案已切到「只换改过的句子」'; }
+    else if(m==='mute'){ extra = '；但当前是「静音」，要听配音请切到「只换改过的句子」'; }
+    else if(m==='tts'){ extra = '；当前「整片用配音」，没配音的镜头会静音'; }
     const s = P.shots.find(x=>+x.id===+id); if(s) renderPanel(s);
-    setStatus('ok','镜 '+id+' 已换成 ' + r.name + '（声音方案已切到混合）');
+    setStatus('ok','镜 '+id+' 已换成 ' + r.name + extra);
   };
   inp.click();
 }

@@ -86,8 +86,8 @@ python -m shotcraft render --root "<工程目录>" --out "<工程目录>/out/fin
 
 | 方案 | 怎么做 |
 |---|---|
-| `source` 保留原声 | 默认，什么都不动 |
-| `mix` 只换改过的句子 | 上传 `assets/voice/shot_00N.wav`，原声只在这些镜被压掉 |
+| `source` 保留原声 | 默认，什么都不动。**传了配音也不会生效**（check 会提醒） |
+| `mix` 只换改过的句子 | 上传 `assets/voice/shot_00N.wav`，**只有这几镜**的原声整段静音换成配音，其余一个采样不碰 |
 | `tts` 全部用配音 | 每镜都要有配音，缺的镜静音 |
 | `mute` 静音 | 不要声音 |
 
@@ -96,6 +96,8 @@ curl.exe -X PUT "http://127.0.0.1:8765/api/audio" -H "Content-Type: application/
 ```
 
 配音上传：`PUT /api/voice/{镜号}?name=x.wav`（裸字节），文件落到 `assets/voice/shot_00N.wav`。
+
+**响度已自动处理**，不用你操心：每条配音、连同原声，都归一到 -16 LUFS，成片再整体过到 -14 LUFS。实测原始音量差 16dB 的两条配音，出片后差 0.2dB。别自己再压音量，会打破平衡。
 
 **必做**：每镜把「原片这一镜说的是」填进 `voice` 字段。填了之后 check 才能发现"字幕改了但声音没改"。
 
@@ -113,6 +115,9 @@ curl.exe -X PUT "http://127.0.0.1:8765/api/audio" -H "Content-Type: application/
 | 找不到 ffmpeg | 不在 PATH | 设 `SHOTCRAFT_FFMPEG` |
 | 中文变方块 | 字体缺 | 设 `SHOTCRAFT_FONT` 指向中文字体 |
 | 自检报"字幕改了但声音没改" | `voice` 与 `line` 不一致且这镜没配音 | 要么改 `voice`，要么上传配音 |
+| 自检报"传了配音但方案是保留原声" | 方案没切 | 切 `mix`，配音才会生效 |
+| 自检报"配音响度只有 -40 LUFS" | 录音太小 | 让用户重录，别硬提（会放大底噪） |
+| 成片整体响度报警 | 不在 -18~-11 LUFS | 极少数源片特别响/特别轻，加 `--force` 或换源 |
 | 出片卡住不动、CPU 拉满 | 音轨滤镜无限流 | 旧版本 bug，升级后已修 |
 | 横图塞进竖屏被人裁掉头 | 比例差太多 | 换图，或在 check 里忽略 |
 

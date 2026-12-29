@@ -1,0 +1,59 @@
+{
+ "ok": true,
+ "output": "D:\\AI\\SHUCHU DB\\shotcraft\\_selftest\\proj\\out\\fixed.mp4",
+ "duration": 11.5,
+ "planned_duration": 11.5,
+ "size": 3746366,
+ "skipped": [],
+ "fallbacks": [],
+ "audio": {
+  "mode": "mix",
+  "voiced_shots": [
+   1,
+   3
+  ],
+  "note": "原声保留，2 镜的原声整段静音并换上新配音",
+  "gains": {
+   "1": 14.05,
+   "3": -4.05
+  },
+  "loudness": {
+   "lufs_before": -16.1,
+   "gain": 2.11,
+   "lufs_target": -14.0
+  }
+ },
+ "precheck": {
+  "error": 1,
+  "warn": 0,
+  "info": 3
+ },
+ "postcheck": {
+  "ok": true,
+  "errors": [],
+  "warnings": [],
+  "infos": [
+   {
+    "level": "info",
+    "code": "loudness_ok",
+    "shot": null,
+    "msg": "成片响度 -14.0 LUFS，目标 -14"
+   },
+   {
+    "level": "info",
+    "code": "ok_size",
+    "shot": null,
+    "msg": "体积 3.6MB，11.50s"
+   }
+  ],
+  "counts": {
+   "error": 0,
+   "warn": 0,
+   "info": 2
+  },
+  "duration": 11.5,
+  "planned": 11.5,
+  "size": 3746366
+ },
+ "finished": "2026-12-29 18:32:39"
+}

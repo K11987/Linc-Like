@@ -1,0 +1,90 @@
+{
+ "version": 1,
+ "name": "selftest",
+ "created": "2026-12-29 18:32:11",
+ "source": {
+  "path": "D:\\AI\\SHUCHU DB\\shotcraft\\_selftest\\src.mp4",
+  "duration": 12.0,
+  "width": 720,
+  "height": 1280,
+  "fps": 30.0,
+  "has_audio": true,
+  "audio_channels": 2,
+  "audio_rate": 48000,
+  "size": 3294526
+ },
+ "spec": {
+  "width": 720,
+  "height": 1280,
+  "fps": 30.0,
+  "subtitle": {
+   "enabled": true,
+   "size": 52,
+   "y": 0.503,
+   "color": "white",
+   "border": 3,
+   "mode": "auto"
+  },
+  "audio": {
+   "mode": "mix",
+   "path": null
+  },
+  "transition": {
+   "type": "cut",
+   "duration": 0.0
+  }
+ },
+ "shots": [
+  {
+   "id": 1,
+   "start": 0.0,
+   "end": 4.0,
+   "duration": 4.0,
+   "action": "keep",
+   "line": "第 1 句台词",
+   "hint": "",
+   "stills": [],
+   "refs": [],
+   "subtitle_y": 0.503,
+   "owner": "",
+   "voice": "第 1 句台词",
+   "thumb": "shot_001.jpg"
+  },
+  {
+   "id": 2,
+   "start": 4.5,
+   "end": 8.0,
+   "duration": 3.5,
+   "action": "keep",
+   "line": "第 2 句台词",
+   "hint": "",
+   "stills": [],
+   "refs": [],
+   "subtitle_y": 0.503,
+   "owner": "",
+   "voice": "第 2 句台词",
+   "thumb": "shot_002.jpg"
+  },
+  {
+   "id": 3,
+   "start": 8.0,
+   "end": 12.0,
+   "duration": 4.0,
+   "action": "keep",
+   "line": "第 3 句台词",
+   "hint": "",
+   "stills": [],
+   "refs": [],
+   "subtitle_y": 0.503,
+   "owner": "",
+   "voice": "第 3 句台词",
+   "thumb": "shot_003.jpg"
+  }
+ ],
+ "assets": {
+  "persons": [],
+  "scenes": []
+ },
+ "notes": "",
+ "thumbs_dir": "thumbs"
+}

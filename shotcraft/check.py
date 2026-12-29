@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -35,6 +36,20 @@ def probe_audio_duration(path: str | Path) -> float:
         return float(st[0].get("duration") or 0)
     except Exception:
         return 0.0
+
+
+def peak_dbfs(path: str | Path) -> float | None:
+    """量峰值。超过 -1dB 就有爆音风险。"""
+    try:
+        r = subprocess.run(
+            [ff.ffmpeg(), "-hide_banner", "-nostdin", "-i", str(path),
+             "-af", "astats=metadata=1:reset=0", "-f", "null", "-"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300,
+        )
+        vals = re.findall(r"Peak level dB:\s*(-?\d+(?:\.\d+)?)", r.stderr or "")
+        return max(float(v) for v in vals) if vals else None
+    except Exception:
+        return None
 
 
 def precheck(project: dict, root: str | Path) -> dict:
@@ -148,6 +163,10 @@ def precheck(project: dict, root: str | Path) -> dict:
     if mode == "source" and not has_audio:
         _add(warns, "warn", "no_source_audio", "源片没有音轨，成片会全程无声")
     voices = vo.collect(project, root)
+    if voices and mode == "source":
+        _add(warns, "warn", "voice_ignored",
+             f"有 {len(voices)} 段配音，但声音方案是「保留原声」—— 这些配音不会生效，"
+             f"听起来还是原片那句话", None)
     if mode in ("tts", "mix"):
         silent_shots = [int(s["id"]) for s in shots if int(s["id"]) not in voices]
         if not voices:
@@ -157,16 +176,28 @@ def precheck(project: dict, root: str | Path) -> dict:
             lvl = "error" if mode == "tts" else "info"
             _add({"error": errors, "info": infos}[lvl], lvl, "voice_partial",
                  f"这些镜头没有配音：{silent_shots}" + ("，会变成静音" if mode == "tts" else "，沿用原声"), None)
-        # 配音长度是否超出这一镜
-        for sid, p in voices.items():
-            shot = next((x for x in shots if int(x["id"]) == sid), None)
-            if not shot:
-                continue
-            vd = probe_audio_duration(p)
-            sd = float(shot["duration"])
-            if vd and vd > sd + 0.15:
-                _add(warns, "warn", "voice_too_long",
-                     f"镜头 {sid} 配音 {vd:.2f}s 比画面 {sd:.2f}s 长，后半句会被下一镜切掉", sid)
+
+    # 配音本身的质量：不管当前用哪种声音方案都查，免得等出片才发现
+    for sid, p in voices.items():
+        shot = next((x for x in shots if int(x["id"]) == sid), None)
+        if not shot:
+            continue
+        vd = probe_audio_duration(p)
+        sd = float(shot["duration"])
+        if vd and vd > sd + 0.15:
+            _add(warns, "warn", "voice_too_long",
+                 f"镜头 {sid} 配音 {vd:.2f}s 比画面 {sd:.2f}s 长，后半句会被下一镜切掉", sid)
+        lv = vo.measure_lufs(p)
+        if lv is not None:
+            g = vo.TARGET_VOICE_LUFS - lv
+            if abs(g) > vo.GAIN_CAP - 2:
+                _add(warns, "warn", "voice_gain_big",
+                     f"镜头 {sid} 配音响度只有 {lv:.0f} LUFS，要提 {g:.0f}dB 才能跟别的镜对齐，"
+                     f"提这么多会把底噪一起放大 —— 建议重录或换个音源", sid)
+            elif abs(g) > 6:
+                _add(infos, "info", "voice_gain",
+                     f"镜头 {sid} 配音会自动{'提' if g > 0 else '压'} {abs(g):.0f}dB 对齐到 "
+                     f"{vo.TARGET_VOICE_LUFS:.0f} LUFS", sid)
 
     # 字幕改了、声音没改 —— 这是最容易翻车的地方
     for s in shots:
@@ -213,6 +244,19 @@ def postcheck(out_path: str | Path, project: dict) -> dict:
     if ad > 0.1 and abs(ad - info["duration"]) > 0.2:
         _add(warns, "warn", "av_drift",
              f"音轨 {ad:.3f}s、画面 {info['duration']:.3f}s，差 {ad - info['duration']:+.3f}s，结尾可能突然断音")
+
+    # 响度与峰值：声音忽大忽小、爆音，都是这里看出来的
+    lufs = vo.measure_lufs(out_path)
+    if ad > 0.1 and lufs is not None:
+        if not (-18.0 <= lufs <= -11.0):
+            _add(warns, "warn", "loudness_off",
+                 f"成片响度 {lufs:.1f} LUFS，偏离 {vo.TARGET_MIX_LUFS:.0f} 太多，手机上会明显偏小或偏炸")
+        else:
+            _add(infos, "info", "loudness_ok",
+                 f"成片响度 {lufs:.1f} LUFS，目标 {vo.TARGET_MIX_LUFS:.0f}")
+    pk = peak_dbfs(out_path)
+    if ad > 0.1 and pk is not None and pk > -0.5:
+        _add(warns, "warn", "peak_hot", f"峰值 {pk:.1f}dB 快贴到 0 了，有爆音风险")
     _add(infos, "info", "ok_size", f"体积 {info['size'] / 1048576:.1f}MB，{info['duration']:.2f}s")
 
     return {
